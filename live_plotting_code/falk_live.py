@@ -59,6 +59,7 @@ mpl.use('Agg')
 # Raised globally so every figure picks them up. Tune here, not per-plot.
 # ---------------------------------------------------------------------------
 PLOT_FONT_BASE = 13
+FONTSIZE = 16  # Single-panel wind maps.
 mpl.rcParams.update({
     'font.size'        : PLOT_FONT_BASE,
     'axes.titlesize'   : PLOT_FONT_BASE + 3,
@@ -84,10 +85,8 @@ from matplotlib.colors import BoundaryNorm, ListedColormap
 # Change these to whatever thresholds are operationally meaningful.
 W_BINS_FPM   = [-1000, -600, -400, -200, -50, 50, 200, 400, 600, 1000]
 
-# Forecaster-specified thresholds: 25 kt is a distinct decision point, with
-# 40 and 50 kt the higher ones. These sit exactly on bin edges so the colour
-# steps land on the numbers forecasters actually look for.
-WSPD_BINS_KT = [0, 10, 15, 20, 25, 30, 35, 40, 50, 60]
+# Shared wind-speed bins for maps and cross-sections.
+WSPD_BINS_KT = [0, 10, 15, 20, 25, 30, 35, 40, 45]
 GUST_BINS_KT = [0, 15, 20, 25, 30, 35, 40, 45, 50, 60, 70]
 
 # Thresholds drawn as emphasised contour lines over the wind-speed shading.
@@ -123,6 +122,8 @@ W_CMAP,    W_NORM    = _discrete_cmap_norm(W_BINS_FPM,   'RdBu_r', white_centre=
 # Wind speed / gusts: viridis is CVD-safe by design; binning adds readability.
 WSPD_CMAP, WSPD_NORM = _discrete_cmap_norm(WSPD_BINS_KT, 'viridis')
 GUST_CMAP, GUST_NORM = _discrete_cmap_norm(GUST_BINS_KT, 'viridis')
+WSPD_CMAP.set_over('ivory')
+GUST_CMAP.set_over('ivory')
 
 # Map a 'kind' string to its (cmap, norm, colourbar extend mode).
 DISCRETE_SCALES = {
@@ -2650,7 +2651,7 @@ def plot_map(cube, **kwargs):
     return ax
 
 
-def style_axes(ax, centre, label_density=(11, 11)):
+def style_axes(ax, centre, label_density=(11, 11), fontsize=8):
     """
     Add gridlines and lon/lat labels.
 
@@ -2676,8 +2677,8 @@ def style_axes(ax, centre, label_density=(11, 11)):
         gl.yformatter   = LATITUDE_FORMATTER
         gl.xlocator     = mticker.FixedLocator(np.linspace(x - 5, x + 5, label_density[0]))
         gl.ylocator     = mticker.FixedLocator(np.linspace(y - 5, y + 5, label_density[1]))
-        gl.xlabel_style = {'size': 8, 'color': 'gray'}
-        gl.ylabel_style = {'size': 8, 'color': 'gray'}
+        gl.xlabel_style = {'size': fontsize, 'color': 'gray'}
+        gl.ylabel_style = {'size': fontsize, 'color': 'gray'}
     except Exception as exc:
         print(f'DEBUG [plot]: gridlines skipped - {type(exc).__name__}: {exc}')
     return ax
@@ -2700,6 +2701,9 @@ def plot_winds(cube_0p3km, u_0p3km, v_0p3km,
     unit_factor: multiplier applied to the cube before plotting.
                  Auto-detected: MS_TO_FPM when vmin < 0 (vertical wind / diverging
                  colourscale), MS_TO_KT otherwise (wind speed plots).
+
+    All wind maps use a left-hand colourbar and FONTSIZE labels.
+    Vertical wind maps retain their diverging scale and extension colours.
     """
     if unit_factor is None:
         unit_factor = MS_TO_FPM if vmin < 0 else MS_TO_KT
@@ -2728,45 +2732,50 @@ def plot_winds(cube_0p3km, u_0p3km, v_0p3km,
     # Emphasise the operationally significant wind-speed thresholds
     # (25 kt, then 40 and 50 kt) as labelled contour lines on top of the
     # shading, so they read even in greyscale or with colour vision deficiency.
-    if bins in ('wspd', 'gust'):
-        try:
-            # Forecaster feedback: plain black threshold contours were being
-            # mistaken for the coastline / land-sea boundary. They are now
-            # DASHED WHITE with a dark halo, which cannot be confused with the
-            # solid black coastline and stays legible over both the dark and
-            # light ends of the colour scale.
-            cs = iplt.contour(cube_0p3km_kt, levels=WSPD_KEY_THRESHOLDS_KT,
-                              colors='white', linewidths=1.9, linestyles='--')
-            halo = [pe.withStroke(linewidth=3.6, foreground='#111111')]
-            try:
-                cs.set_path_effects(halo)            # matplotlib >= 3.8
-            except Exception:
-                for col in getattr(cs, 'collections', []):
-                    col.set_path_effects(halo)
-            lbls = plt.clabel(cs, fmt='%d kt', inline=True,
-                              fontsize=PLOT_FONT_BASE - 3)
-            for lb in lbls:
-                lb.set_color('white')
-                lb.set_fontweight('bold')
-                lb.set_path_effects([pe.withStroke(linewidth=2.8,
-                                                   foreground='#111111')])
-        except Exception as exc_c:
-            print(f'DEBUG [plot]: threshold contours skipped - {exc_c}')
+    # if bins in ('wspd', 'gust'):
+    #     try:
+    #         # Forecaster feedback: plain black threshold contours were being
+    #         # mistaken for the coastline / land-sea boundary. They are now
+    #         # DASHED WHITE with a dark halo, which cannot be confused with the
+    #         # solid black coastline and stays legible over both the dark and
+    #         # light ends of the colour scale.
+    #         cs = iplt.contour(cube_0p3km_kt, levels=WSPD_KEY_THRESHOLDS_KT,
+    #                           colors='white', linewidths=1.9, linestyles='--')
+    #         halo = [pe.withStroke(linewidth=3.6, foreground='#111111')]
+    #         try:
+    #             cs.set_path_effects(halo)            # matplotlib >= 3.8
+    #         except Exception:
+    #             for col in getattr(cs, 'collections', []):
+    #                 col.set_path_effects(halo)
+    #         lbls = plt.clabel(cs, fmt='%d kt', inline=True,
+    #                           fontsize=PLOT_FONT_BASE - 3)
+    #         for lb in lbls:
+    #             lb.set_color('white')
+    #             lb.set_fontweight('bold')
+    #             lb.set_path_effects([pe.withStroke(linewidth=2.8,
+    #                                                foreground='#111111')])
+    #     except Exception as exc_c:
+    #         print(f'DEBUG [plot]: threshold contours skipped - {exc_c}')
     plt.streamplot(cube_0p3km.coord(axis='x').points, cube_0p3km.coord(axis='y').points,
                    u_0p3km.data, v_0p3km.data, color='black', transform=CTX.rotated_pole, density=0.8)
     _add_airport_overlay(ax1, CTX.transform)
-    style_axes(ax1, LOCATIONS[CTX.location])
+    style_axes(ax1, LOCATIONS[CTX.location], fontsize=FONTSIZE)
     ax1.coastlines('10m')
-    ax1.set_title('330m')
+    ax1.set_title('330m', fontsize=FONTSIZE)
 
-    fig.subplots_adjust(bottom=0.2)
-    cbar_ax = fig.add_axes([0.135, 0.1, 0.75, 0.05])
-    cb = fig.colorbar(ax1.collections[0], cax=cbar_ax, orientation='horizontal',
+    fig.subplots_adjust(left=0.2, right=0.97)
+    cbar_ax = fig.add_axes([0.05, 0.2, 0.03, 0.6])
+    cb = fig.colorbar(ax1.collections[0], cax=cbar_ax,
+                      orientation='vertical',
                       extend=cb_extend,
                       ticks=(d_norm.boundaries if d_norm is not None else None))
-    cb.set_label(colorbar_label)
+    cb.set_label(colorbar_label, fontsize=FONTSIZE)
+    cb.ax.yaxis.set_label_position('left')
+    cb.ax.yaxis.set_ticks_position('left')
+    cb.ax.tick_params(labelsize=FONTSIZE)
 
-    plt.suptitle(f'{title}, {time_dt.strftime("%d/%m/%Y %H:%M")}')
+    plt.suptitle(f'{title}, {time_dt.strftime("%d/%m/%Y %H:%M")}',
+                 fontsize=FONTSIZE)
     savefig_webp(fig, save_name, dpi=100, bbox_inches='tight')
     plt.close()
     return save_name
@@ -3093,7 +3102,8 @@ def multipool_plot_model_level_winds(cube_key_0p3km,
                     plot_winds, args=subcubes,
                     kwds={"diagnostic_name": "{}ModelLevel{}".format(
                               "".join(title_wind_type.title().split()), ml),
-                          "colorbar_label": "Wind speed (kt)",
+                          "colorbar_label": ("Vertical velocity (ft min\u207b\xb9)"
+                                             if bins == 'w' else "Wind speed (kt)"),
                           "title": f"{title_wind_type.title()} on Model Level {ml}",
                           "vmin": vmin, "vmax": vmax, "cmap": cmap,
                           "bins": bins},
